@@ -1,1 +1,1 @@
-{"name":"Billiard Shot Finder","short_name":"Shot Finder","description":"卓上写真からビリヤードの打ち手を考えるPWA","theme_color":"#101820","background_color":"#101820","display":"standalone","start_url":"/","icons":[{"src":"/favicon.svg","sizes":"any","type":"image/svg+xml"}]}
+{"name":"Billiard Shot Finder","short_name":"Shot Finder","description":"卓上写真からビリヤードの打ち手を考えるPWA","theme_color":"#101820","background_color":"#101820","display":"standalone","id":"./","start_url":"./","scope":"./","icons":[{"src":"./favicon.svg","sizes":"any","type":"image/svg+xml"}]}
