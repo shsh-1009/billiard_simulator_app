@@ -9,6 +9,13 @@ npm install
 npm run dev
 ```
 
+## GitHub Pagesで公開
+
+`main`へpushすると、`.github/workflows/deploy.yml` が `dist/` をGitHub Pagesへデプロイします。
+リポジトリ設定の **Pages > Build and deployment > Source** は **GitHub Actions** を選択してください。
+
+公開URLをスマートフォンで開き、Safariの「ホーム画面に追加」からPWAとしてインストールできます。
+
 ## 方針
 
 - 画像と解析結果は端末内で扱う
