@@ -16,8 +16,34 @@ npm run dev
 
 公開URLをスマートフォンで開き、Safariの「ホーム画面に追加」からPWAとしてインストールできます。
 
-## 方針
+## ソースコード構成
 
-- 画像と解析結果は端末内で扱う
-- 重い画像処理・物理計算はWeb Worker / WebAssemblyへ移行する
-- 最初は写真追加、次に卓の四隅指定、ボール配置、軌道計算を実装する
+| 場所 | 内容 |
+| --- | --- |
+| `src/App.tsx` | 写真の取り込みと画面の切り替え |
+| `src/calibration/` | 四隅の指定、写真の透視補正、Rust WebAssemblyの呼び出し |
+| `src/detection/` | 球の画像検出、YOLOv8のONNX推論、番号OCR |
+| `src/editor/` | 球の配置・修正、軌道表示、修正結果の保存 |
+| `src/shots.ts` | 卓の座標とショットの計算 |
+| `rust/homography.rs` | 射影行列を求めるRustのソース |
+
+## 無料で取得できる7色モデルを試す
+
+[7色版YOLOv8の best.onnx](https://github.com/danilwithonei/billiard_balls_detection/blob/main/with_yolov8/best.onnx) を取得し、球配置画面の「ONNXファイル」で選んで「ONNXモデルで検出」を押します。元写真から球の位置と色を検出し、色に対応する番号候補を表示します。番号の確定は手動です。モデルはブラウザで実行します。モデル自体の利用・再配布条件は未確認です。
+
+## Cologneモデルでの球検出
+
+球配置画面で Cologne Billiard Balls v9 の学習済み ONNX ファイルを選び、「ONNXモデルで検出」を押します。YOLOv8の16クラスの検出モデルを、NMSなしでエクスポートしたファイルが必要です。クラス順はCologne v9の公開クラス一覧を参照します。元写真とモデルは端末内で処理されます。
+
+[Cologne Billiard Balls v9](https://universe.roboflow.com/cologne/billiard-balls-kjqyt) はRoboflow Universe上で試せます。公開モデルページから直接取得できるONNXファイルは確認できていません。
+
+対象プロジェクトにアクセスできる場合は、Roboflowのモデル画面の **Download Weights** またはPython SDKでの取得を確認してください。アクセスできない場合は、公開者のCologneに v9 のONNXまたは元のYOLOv8 `.pt` とクラス順、利用・再配布条件を問い合わせてください。[Roboflowの重み取得手順](https://docs.roboflow.com/models/model-weights/download-roboflow-model-weights)
+
+## RustのWebAssemblyを更新
+
+四隅の射影変換は `src/calibration/homography.wasm` を使用します。Rustのソースを変更した場合は、次のコマンドでバイナリを更新します。通常のViteビルドにはコンパイル済みバイナリを使います。
+
+```bash
+rustup target add wasm32-unknown-unknown
+rustc --target wasm32-unknown-unknown --crate-type cdylib -C opt-level=s -C strip=symbols -C panic=abort rust/homography.rs -o src/calibration/homography.wasm
+```

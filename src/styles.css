@@ -11,3 +11,4 @@
 .shot-controls label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
 .shot-controls select { max-width: 100%; color: inherit; background: #101c17; border: 1px solid #405349; border-radius: 8px; padding: 8px; }
 .shot-controls .editor-note { margin: 0; }
+.ball.unknown circle:not(.ball-hit-area) { fill: #7f8a82; }

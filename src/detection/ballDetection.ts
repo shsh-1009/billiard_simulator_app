@@ -81,3 +81,65 @@ export function refineBallCenters(image: ImageData, balls: ReturnType<typeof det
     return { ...ball, x: best.x / width, y: best.y / height }
   })
 }
+
+export type BallType = 'cue' | 'solid' | 'stripe' | 'unknown'
+
+export function identifyBalls(image: ImageData, balls: ReturnType<typeof detectBalls>) {
+  const { width, height, data } = image
+  return refineBallCenters(image, balls).map(ball => {
+    if (ball.cue) return { ...ball, type: 'cue' as BallType, numbers: [] as number[] }
+
+    const votes = Array<number>(8).fill(0)
+    const whiteSectors = Array<number>(8).fill(0)
+    let samples = 0
+    let black = 0
+    let white = 0
+    const radius = ball.radius * width
+    for (const fraction of [.28, .49, .71]) {
+      for (let i = 0; i < 32; i++) {
+        const angle = i * Math.PI / 16
+        const x = Math.round(ball.x * width + Math.cos(angle) * radius * fraction)
+        const y = Math.round(ball.y * height + Math.sin(angle) * radius * fraction)
+        if (x < 0 || x >= width || y < 0 || y >= height) continue
+        const offset = 4 * (y * width + x)
+        const r = data[offset], g = data[offset + 1], b = data[offset + 2]
+        const high = Math.max(r, g, b), low = Math.min(r, g, b)
+        const chroma = high - low
+        samples++
+        if (high < 74 && chroma < 30) black++
+        if (low > 187 && chroma < 29) {
+          white++
+          if (fraction > .28) whiteSectors[Math.floor(i / 4)]++
+        }
+        if (chroma < 42 || chroma / high < .32) continue
+        const hue = (360 + 60 * (high === r ? (g - b) / chroma :
+          high === g ? 2 + (b - r) / chroma : 4 + (r - g) / chroma)) % 360
+        if (hue >= 345 || hue < 14) votes[high < 150 ? 7 : 3]++
+        else if (hue < 37) votes[5]++
+        else if (hue < 67) votes[1]++
+        else if (hue < 160) votes[6]++
+        else if (hue >= 195 && hue < 250) votes[2]++
+        else if (hue >= 250 && hue < 320) votes[4]++
+      }
+    }
+
+    if (samples && black / samples >= .72) {
+      return { ...ball, type: 'solid' as BallType, numbers: [8] }
+    }
+    const [, ...colors] = votes
+    const ranked = colors.map((count, index) => ({ count, number: index + 1 }))
+      .sort((a, b) => b.count - a.count)
+    const [first, second] = ranked
+    if (!samples || first.count / samples < .27 || first.count < second.count * 1.5) {
+      return { ...ball, type: 'unknown' as BallType, numbers: [] as number[] }
+    }
+
+    const oppositeWhite = whiteSectors.some((count, index) =>
+      count >= 3 && whiteSectors[(index + 4) % 8] >= 3)
+    const type: BallType = oppositeWhite && white / samples >= .23 ? 'stripe' :
+      white / samples < .09 && first.count / samples >= .7 ? 'solid' : 'unknown'
+    const numbers = type === 'solid' ? [first.number] :
+      type === 'stripe' ? [first.number + 8] : [first.number, first.number + 8]
+    return { ...ball, type, numbers }
+  })
+}

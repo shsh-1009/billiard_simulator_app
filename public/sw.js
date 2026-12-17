@@ -1,4 +1,4 @@
-const CACHE = 'shot-finder-v5'
+const CACHE = 'shot-finder-v6'
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(['./', './manifest.webmanifest', './favicon.svg'])))
   self.skipWaiting()
