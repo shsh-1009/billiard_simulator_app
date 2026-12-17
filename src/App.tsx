@@ -1,3 +1,4 @@
+import { detectBalls } from './ballDetection'
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 
 type BallType = 'cue' | 'solid' | 'stripe'
@@ -16,8 +17,13 @@ function solveHomography(from: Point[], to: Point[]) {
 async function warpImage(source: string, corners: Point[]) {
   const image = new Image(); image.src = source; await new Promise<void>((resolve) => { image.onload = () => resolve() })
   const canvas = document.createElement('canvas'); canvas.width = tableSize.width; canvas.height = tableSize.height
-  const context = canvas.getContext('2d')!; context.drawImage(image, 0, 0)
-  const input = context.getImageData(0, 0, image.width, image.height); const output = context.createImageData(canvas.width, canvas.height)
+  const original = document.createElement('canvas')
+  original.width = image.width
+  original.height = image.height
+  const originalContext = original.getContext('2d')!
+  originalContext.drawImage(image, 0, 0)
+  const input = originalContext.getImageData(0, 0, original.width, original.height)
+  const context = canvas.getContext('2d')!; const output = context.createImageData(canvas.width, canvas.height)
   const sourceCorners = corners.map((p) => ({ x: p.x * image.width, y: p.y * image.height }))
   const h = solveHomography([{x:0,y:0},{x:tableSize.width,y:0},{x:tableSize.width,y:tableSize.height},{x:0,y:tableSize.height}], sourceCorners)
   for (let y=0;y<canvas.height;y++) for(let x=0;x<canvas.width;x++){const d=h[6]*x+h[7]*y+1;const sx=(h[0]*x+h[1]*y+h[2])/d;const sy=(h[3]*x+h[4]*y+h[5])/d;const ix=Math.max(0,Math.min(image.width-1,Math.round(sx)));const iy=Math.max(0,Math.min(image.height-1,Math.round(sy)));const si=(iy*image.width+ix)*4;const oi=(y*canvas.width+x)*4;output.data[oi]=input.data[si];output.data[oi+1]=input.data[si+1];output.data[oi+2]=input.data[si+2];output.data[oi+3]=255}
@@ -28,7 +34,7 @@ function TableCalibration({ photo, onComplete }: { photo: string; onComplete: (r
   const [corners, setCorners] = useState<Point[]>([{x:.08,y:.1},{x:.92,y:.1},{x:.92,y:.9},{x:.08,y:.9}]); const [working,setWorking]=useState(false)
   const move = (index:number, event: ReactPointerEvent<SVGCircleElement>) => { const svg=event.currentTarget.ownerSVGElement!; const rect=svg.getBoundingClientRect(); const update=(e:PointerEvent)=>setCorners(current=>current.map((p,i)=>i===index?{x:Math.max(0,Math.min(1,(e.clientX-rect.left)/rect.width)),y:Math.max(0,Math.min(1,(e.clientY-rect.top)/rect.height))}:p)); event.currentTarget.setPointerCapture(event.pointerId); window.addEventListener('pointermove',update); window.addEventListener('pointerup',()=>window.removeEventListener('pointermove',update),{once:true}) }
   const apply = async () => { setWorking(true); await onComplete(await warpImage(photo,corners)); setWorking(false) }
-  return <section className="editor-card calibration"><p className="eyebrow">STEP 01</p><h3>卓の四隅を指定</h3><p className="muted editor-help">黄色い点を卓の角に合わせてください。補正後、球を自動検出します。</p><div style={{position:'relative',width:'100%',lineHeight:0}}><img style={{display:'block',width:'100%',borderRadius:16}} src={photo} alt="補正する卓上写真"/><svg style={{position:'absolute',inset:0,width:'100%',height:'100%',touchAction:'none'}} viewBox="0 0 1 1" preserveAspectRatio="none">{corners.map((p,i)=><circle key={i} cx={p.x} cy={p.y} r=".025" fill="#d9ed4a" stroke="#101820" strokeWidth=".008" onPointerDown={(e)=>move(i,e)}/>) }<polygon points={corners.map(p=>`${p.x},${p.y}`).join(' ')} fill="none" stroke="#d9ed4a" strokeWidth=".006"/></svg></div><button style={{width:'100%',marginTop:14,padding:14,border:0,borderRadius:14,background:'#d9ed4a',fontWeight:800}} onClick={apply} disabled={working}>{working?'画像を補正中…':'この範囲を卓として補正'}</button></section>
+  return <section className="editor-card calibration"><p className="eyebrow">STEP 01</p><h3>卓の四隅を指定</h3><p className="muted editor-help">黄色い点を卓の角に合わせてください。補正後、球の自動検出を試せます。</p><div style={{position:'relative',width:'100%',lineHeight:0}}><img style={{display:'block',width:'100%',borderRadius:16}} src={photo} alt="補正する卓上写真"/><svg style={{position:'absolute',inset:0,width:'100%',height:'100%',touchAction:'none'}} viewBox="0 0 1 1" preserveAspectRatio="none">{corners.map((p,i)=><circle key={i} cx={p.x} cy={p.y} r=".025" fill="#d9ed4a" stroke="#101820" strokeWidth=".008" onPointerDown={(e)=>move(i,e)}/>) }<polygon points={corners.map(p=>`${p.x},${p.y}`).join(' ')} fill="none" stroke="#d9ed4a" strokeWidth=".006"/></svg></div><button style={{width:'100%',marginTop:14,padding:14,border:0,borderRadius:14,background:'#d9ed4a',fontWeight:800}} onClick={apply} disabled={working}>{working?'画像を補正中…':'この範囲を卓として補正'}</button></section>
 }
 
 function BallEditor({ photo }: { photo: string }) {
@@ -68,26 +74,17 @@ function BallEditor({ photo }: { photo: string }) {
     if (!context) return
     context.drawImage(image, 0, 0, width, height)
     const pixels = context.getImageData(0, 0, width, height).data
-    const candidates: { x: number; y: number; score: number; type: BallType }[] = []
-    const luminance = (x: number, y: number) => { const i = (y * width + x) * 4; return (pixels[i] * 0.299 + pixels[i + 1] * 0.587 + pixels[i + 2] * 0.114) / 255 }
-    for (let y = 7; y < height - 7; y += 4) for (let x = 7; x < width - 7; x += 4) {
-      const i = (y * width + x) * 4
-      const r = pixels[i] / 255; const g = pixels[i + 1] / 255; const b = pixels[i + 2] / 255
-      const max = Math.max(r, g, b); const min = Math.min(r, g, b)
-      const saturation = max === 0 ? 0 : (max - min) / max
-      const center = luminance(x, y)
-      const ring = (luminance(x - 6, y) + luminance(x + 6, y) + luminance(x, y - 6) + luminance(x, y + 6)) / 4
-      const contrast = Math.abs(center - ring)
-      const cue = saturation < .16 && center > .62 && contrast > .025
-      const object = (saturation > .22 || center > .62) && contrast > .045 && !(g > r * 1.18 && g > b * 1.18)
-      const score = contrast * 3 + saturation + center * .25
-      if (cue || object) candidates.push({ x, y, score, type: cue ? 'cue' : 'solid' })
-    }
-    const selected = candidates.sort((a, b) => b.score - a.score).filter((candidate, index, all) => all.slice(0, index).every((other) => Math.hypot(other.x - candidate.x, other.y - candidate.y) > 15)).slice(0, 12)
-    const cueIndex = selected.findIndex((candidate) => candidate.type === 'cue')
-    const result: Ball[] = selected.map((candidate, index) => ({ id: index + 1, x: 40 + candidate.x / width * 640, y: 30 + candidate.y / height * 300, type: index === cueIndex ? 'cue' : 'solid', number: index === cueIndex ? undefined : (index % 15) + 1 }))
-    setBalls(result.length ? result : [{ id: 1, x: 170, y: 180, type: 'cue' }, { id: 2, x: 500, y: 180, type: 'solid', number: 1 }])
-    setSelectedId(1); setDetected(true); setDetecting(false)
+    const result: Ball[] = detectBalls(pixels, width, height).map((candidate, index) => ({
+      id: index + 1,
+      x: 24 + candidate.x * 672,
+      y: 24 + candidate.y * 312,
+      type: candidate.cue ? 'cue' : 'solid',
+    }))
+    setBalls(result)
+    nextId.current = result.length + 1
+    setSelectedId(result.find(ball => ball.type === 'cue')?.id ?? result[0]?.id ?? 0)
+    setDetected(true)
+    setDetecting(false)
   }
 
   return <section className="editor-card">
@@ -95,11 +92,12 @@ function BallEditor({ photo }: { photo: string }) {
     <p className="muted editor-help">ボールをドラッグして実際の位置に合わせてください。白いボールが手球です。</p>
     <div className="table-wrap">
       <svg className="table" viewBox={`0 0 ${tableSize.width} ${tableSize.height}`} role="img" aria-label="ボール配置用ビリヤード台">
-        <rect className="table-cloth" x="12" y="12" width="696" height="336" rx="12" /><image href={photo} x="24" y="24" width="672" height="312" preserveAspectRatio="xMidYMid slice" opacity=".24" />
+        <rect className="table-cloth" x="12" y="12" width="696" height="336" rx="12" /><image href={photo} x="24" y="24" width="672" height="312" preserveAspectRatio="none" opacity=".65" />
         {[{x:12,y:12},{x:360,y:12},{x:708,y:12},{x:12,y:348},{x:360,y:348},{x:708,y:348}].map((p, i) => <circle key={i} className="pocket" cx={p.x} cy={p.y} r="18" />)}
         {balls.map((ball) => <g key={ball.id} className={`ball ${ball.type} ${selectedId === ball.id ? 'selected' : ''}`} onClick={() => setSelectedId(ball.id)} onPointerDown={(event) => {
           event.currentTarget.setPointerCapture(event.pointerId)
-          const move = (moveEvent: PointerEvent) => { const rect = event.currentTarget.ownerSVGElement?.getBoundingClientRect(); if (!rect) return; moveBall(ball.id, Math.max(30, Math.min(690, (moveEvent.clientX - rect.left) / rect.width * tableSize.width)), Math.max(30, Math.min(330, (moveEvent.clientY - rect.top) / rect.height * tableSize.height))) }
+          const svg = event.currentTarget.ownerSVGElement
+          const move = (moveEvent: PointerEvent) => { const rect = svg?.getBoundingClientRect(); if (!rect) return; moveBall(ball.id, Math.max(30, Math.min(690, (moveEvent.clientX - rect.left) / rect.width * tableSize.width)), Math.max(30, Math.min(330, (moveEvent.clientY - rect.top) / rect.height * tableSize.height))) }
           const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up) }
           window.addEventListener('pointermove', move); window.addEventListener('pointerup', up)
         }}><circle cx={ball.x} cy={ball.y} r="15" />{ball.type !== 'cue' && <text x={ball.x} y={ball.y + 4} textAnchor="middle">{ball.number}</text>}</g>)}
@@ -107,8 +105,8 @@ function BallEditor({ photo }: { photo: string }) {
     </div>
     <button className="detect-button" style={{ width: '100%', marginTop: 14, padding: 14, border: 0, borderRadius: 14, background: '#d9ed4a', color: '#101820', fontWeight: 800 }} onClick={autoDetect} disabled={detecting}>{detecting ? '写真を解析中…' : detected ? 'もう一度自動検出' : '写真から球を自動検出'}</button>
     <div className="editor-actions"><button onClick={() => addBall('solid')}>＋ ソリッド</button><button onClick={() => addBall('stripe')}>＋ ストライプ</button><button onClick={() => addBall('cue')}>＋ 手球</button></div>
-    {selected && <div className="ball-settings"><label>選択中 <select value={selected.type} onChange={(e) => updateSelected({ type: e.target.value as BallType })}><option value="cue">手球</option><option value="solid">ソリッド</option><option value="stripe">ストライプ</option></select></label>{selected.type !== 'cue' && <label>番号 <input type="number" min="1" max="15" value={selected.number ?? 1} onChange={(e) => updateSelected({ number: Number(e.target.value) })} /></label>}<button className="delete-button" onClick={() => { setBalls((current) => current.filter((ball) => ball.id !== selectedId)); setSelectedId(balls.find((ball) => ball.id !== selectedId)?.id ?? 0) }}>削除</button></div>}
-    <p className="editor-note">現在は練習用の仮想テーブルです。次の段階で撮影画像の補正結果を背景にします。</p>
+    {selected && <div className="ball-settings"><label>選択中 <select value={selected.type} onChange={(e) => updateSelected({ type: e.target.value as BallType })}><option value="cue">手球</option><option value="solid">ソリッド</option><option value="stripe">ストライプ</option></select></label>{selected.type !== 'cue' && <label>番号 <input type="number" min="1" max="15" value={selected.number ?? ''} onChange={(e) => updateSelected({ number: e.target.value ? Number(e.target.value) : undefined })} /></label>}<button className="delete-button" onClick={() => { setBalls((current) => current.filter((ball) => ball.id !== selectedId)); setSelectedId(balls.find((ball) => ball.id !== selectedId)?.id ?? 0) }}>削除</button></div>}
+    <p className="editor-note">{detected && balls.length === 0 ? '球を検出できませんでした。球を手動で追加できます。' : '自動検出した球の種類と番号は手動で調整できます。'}</p>
   </section>
 }
 
