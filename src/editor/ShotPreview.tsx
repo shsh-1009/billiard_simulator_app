@@ -3,6 +3,12 @@ import { cloth, findShots, pockets, tableSize, type Point, type Shot } from '../
 import type { Ball } from './ball'
 
 const ballColors = { cue: '#f8f6e7', solid: '#e4ee65', stripe: '#f8eecb', unknown: '#b4c4c8' }
+const ballTypes = {
+  cue: { label: '手球', marker: '手' },
+  solid: { label: 'ソリッド', marker: 'S' },
+  stripe: { label: 'ストライプ', marker: '縞' },
+  unknown: { label: '未判定', marker: '?' },
+}
 const tableDepth = cloth.bottom - cloth.top
 
 function pathLength(path: Point[]) {
@@ -70,7 +76,7 @@ function ShotTable({ balls, radius, shot, tilt }: { balls: Ball[]; radius: numbe
 
   return <>
     <div className="shot-preview-table">
-      <svg viewBox="0 0 720 356" role="img" aria-label="斜め上から見た卓とショットの経路">
+      <svg viewBox="0 0 720 365" role="img" aria-label="斜め上から見た卓とショットの経路">
         <defs>
           <radialGradient id={shading} cx="30%" cy="22%" r="80%">
             <stop offset="0%" stopColor="#fff" stopOpacity=".68" />
@@ -103,6 +109,7 @@ function ShotTable({ balls, radius, shot, tilt }: { balls: Ball[]; radius: numbe
           const p = project(ball, radius * .7)
           const size = radius * p.scale
           return <g key={ball.id}>
+            <title>{ballTypes[ball.type].label}{ball.number !== undefined ? `・${ball.number}番` : ''}</title>
             <ellipse cx={floor.x + size * .2} cy={floor.y + size * .2} rx={size * .95}
               ry={size * .48} fill="#071a11" opacity=".65" />
             <circle cx={p.x} cy={p.y} r={size} fill={ballColors[ball.type]} />
@@ -112,10 +119,17 @@ function ShotTable({ balls, radius, shot, tilt }: { balls: Ball[]; radius: numbe
               stroke={shot?.targetId === ball.id ? '#fff4a1' : '#314239'} strokeWidth="1" />
             {ball.number !== undefined && <text x={p.x} y={p.y} dy=".34em" textAnchor="middle"
               fill="#142319" fontSize={size * 1.05} fontWeight="700">{ball.number}</text>}
+            <text className="shot-ball-type" x={p.x} y={floor.y + size * .45 + 16}
+              textAnchor="middle" fontSize="19">{ballTypes[ball.type].marker}</text>
           </g>
         })}
       </svg>
     </div>
+    <ul className="shot-ball-legend" aria-label="球の種類">
+      {Object.entries(ballTypes).map(([type, { label, marker }]) => (
+        <li key={type}><span style={{ backgroundColor: ballColors[type as Ball['type']] }}>{marker}</span>{label}</li>
+      ))}
+    </ul>
     {shot && <button type="button" className="shot-replay"
       onClick={() => setPlayback(({ run }) => ({ run: run + 1, progress: 0 }))}>
       {playback.run && playback.progress < 1 ? '最初から再生' : 'ショットを再生'}
@@ -142,6 +156,7 @@ export function ShotPreview({
   const radius = ((cloth.right - cloth.left) * diameterRatio) / 200
   const shots = findShots(balls, radius, includeBanks)
   const shot = shots.find(candidate => candidate.id === shotId) ?? shots[0]
+  const target = shot ? balls.find(ball => ball.id === shot.targetId) : undefined
 
   return <section className="editor-card">
     <div className="section-heading">
@@ -174,7 +189,7 @@ export function ShotPreview({
             })}
           </select>
         </label>
-        <p className="editor-note">白の破線は手球、黄色の線は的球です。カット角 約{Math.round(shot.cut)}°</p>
+        <p className="editor-note">白の破線は手球、黄色の線は的球{target ? `（${ballTypes[target.type].label}）` : ''}です。カット角 約{Math.round(shot.cut)}°</p>
       </> : <p className="editor-note">この配置では通り道の空いた候補が見つかりません。</p>}
     </div>
   </section>

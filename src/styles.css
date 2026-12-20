@@ -23,3 +23,7 @@
 .shot-preview-path { fill: none; stroke-width: 3; stroke-linejoin: round; }
 .shot-replay { width: 100%; min-height: 48px; margin-top: 14px; border: 0; border-radius: 12px; background: #d9ed4a; color: #101820; font: inherit; font-weight: 700; }
 .shot-replay:disabled { opacity: .45; }
+.shot-ball-type { fill: #f5f7f2; stroke: #11201a; stroke-width: 4; stroke-linejoin: round; paint-order: stroke; font-weight: 800; }
+.shot-ball-legend { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 12px 0 0; padding: 0; list-style: none; font-size: 12px; }
+.shot-ball-legend li { display: flex; align-items: center; gap: 5px; }
+.shot-ball-legend span { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; color: #142319; font-weight: 800; }
