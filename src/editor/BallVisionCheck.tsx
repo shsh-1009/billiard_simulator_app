@@ -49,7 +49,7 @@ function infer(worker: Worker, crop: Blob, signal: AbortSignal, safeMode: boolea
 }
 
 export function BallVisionCheck({
-  balls, photo, corners, radius, lensStrength, disabled, autoStart, onAutoStart, onApply,
+  balls, photo, corners, radius, lensStrength, disabled, autoStart, onAutoStart, findingBalls, onFindBalls, onApply,
 }: {
   balls: Ball[]
   photo: string
@@ -59,6 +59,8 @@ export function BallVisionCheck({
   disabled: boolean
   autoStart: boolean
   onAutoStart: () => void
+  findingBalls: boolean
+  onFindBalls: () => void
   onApply: (suggestions: Result[]) => void
 }) {
   const run = useRef<AbortController | undefined>(undefined)
@@ -154,8 +156,9 @@ export function BallVisionCheck({
 
 
   return <div className="ball-vision-check">
-    <button type="button" onClick={analyze} disabled={disabled || Boolean(progress) || !balls.length}>
-      {reviewed.length > 0 && reviewed.length < balls.length ? '残りの球の確認を再開' : '画像LLMで全球を一括確認'}
+    <button type="button" onClick={balls.length ? analyze : onFindBalls} disabled={disabled || Boolean(progress)}>
+      {findingBalls ? '球の位置を検出中…' : !balls.length ? '球を検出して画像LLMで推定' :
+        reviewed.length > 0 && reviewed.length < balls.length ? '残りの球の確認を再開' : '画像LLMで全球を一括確認'}
     </button>
     {progress && <>
       <progress value={progress.count} max={progress.total} aria-label="画像LLMの解析進捗" />

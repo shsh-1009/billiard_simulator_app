@@ -167,11 +167,13 @@ export function BallEditor({
     }
   }
 
-  const autoDetect = async () => {
+  const autoDetect = async (withVision = false) => {
     setDetecting(true)
     setDetectionError(false)
     try {
-      applyDetections(await detectPhotoBalls(photo, radius))
+      const result = await detectPhotoBalls(photo, radius)
+      applyDetections(result)
+      setInitialVisionReady(withVision && result.length > 0)
     } catch {
       setDetectionError(true)
     } finally {
@@ -292,7 +294,7 @@ export function BallEditor({
           color: '#101820',
           fontWeight: 800,
         }}
-        onClick={autoDetect}
+        onClick={() => void autoDetect()}
         disabled={detecting || readingNumber}
       >
         {detecting ? '写真を解析中…' : detected ? 'もう一度自動検出' : '写真から球を自動検出'}
@@ -317,6 +319,7 @@ export function BallEditor({
       <BallVisionCheck balls={balls} photo={originalPhoto} corners={corners} radius={radius}
         lensStrength={lensStrength} disabled={detecting || readingNumber}
         autoStart={initialVisionReady} onAutoStart={() => setInitialVisionReady(false)}
+        findingBalls={detecting && !balls.length} onFindBalls={() => void autoDetect(true)}
         onApply={(results) => {
           const suggestions = new Map(results.map(({ ball, suggestion }) => [ball, suggestion]))
           setBalls(current => {
