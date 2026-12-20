@@ -5,11 +5,13 @@ import type { Point } from './shots'
 
 function App() {
   const [photo, setPhoto] = useState<string | null>(null)
+  const [previousCorners, setPreviousCorners] = useState<Point[]>()
   const [calibration, setCalibration] = useState<{ photo: string; corners: Point[] } | null>(null)
 
   const handlePhoto = (file?: File) => {
     if (file) {
       setPhoto(URL.createObjectURL(file))
+      setPreviousCorners(undefined)
       setCalibration(null)
     }
   }
@@ -57,8 +59,13 @@ function App() {
       </section>
       {photo && !calibration && (
         <TableCalibration
+          key={photo}
           photo={photo}
-          onComplete={(result, corners) => setCalibration({ photo: result, corners })}
+          initialCorners={previousCorners}
+          onComplete={(result, corners) => {
+            setPreviousCorners(corners)
+            setCalibration({ photo: result, corners })
+          }}
         />
       )}
       {photo && calibration && (

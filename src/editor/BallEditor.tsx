@@ -112,7 +112,7 @@ export function BallEditor({
           <p className="eyebrow">STEP 02</p>
           <h3>ボールを配置</h3>
         </div>
-        <span className="ball-count">{balls.length} balls</span>
+        <span className="ball-count">{balls.length} 球</span>
       </div>
       <p className="muted editor-help">
         ボールをドラッグして実際の位置に合わせてください。白いボールが手球です。
@@ -195,6 +195,10 @@ export function BallEditor({
             >
               <circle cx={ball.x} cy={ball.y} r={Math.max(15, radius)} className="ball-hit-area" />
               <circle cx={ball.x} cy={ball.y} r={radius} />
+              {ball.type === 'stripe' && (
+                <path className="ball-stripe" d={`M ${ball.x - radius * .82} ${ball.y} H ${ball.x + radius * .82}`}
+                  strokeWidth={radius * .52} />
+              )}
               {ball.type !== 'cue' && (
                 <text x={ball.x} y={ball.y + 4} textAnchor="middle">
                   {ball.number}
@@ -204,6 +208,7 @@ export function BallEditor({
           ))}
         </svg>
       </div>
+      <p className="ball-legend">白は手球、黄はソリッド、帯付きはストライプ、灰は未判定です。</p>
       <button
         className="detect-button"
         style={{
