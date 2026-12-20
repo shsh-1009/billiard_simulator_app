@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import type { BallType } from '../detection/ballDetection'
 import { detectPhotoBalls, detectModelBalls, recognizeNumber } from '../detection/analyzePhoto'
-import { cloth, findShots, pockets, tableSize, type Point } from '../shots'
+import { cloth, pockets, tableSize, type Point } from '../shots'
 import type { Ball } from './ball'
 import { saveAnnotations } from './saveAnnotations'
+import { ShotPreview } from './ShotPreview'
 
 export function BallEditor({
   photo,
@@ -97,14 +98,11 @@ export function BallEditor({
   }
 
   const [diameterRatio, setDiameterRatio] = useState(2.25)
-  const [includeBanks, setIncludeBanks] = useState(false)
-  const [shotId, setShotId] = useState<string>()
+  const [confirmed, setConfirmed] = useState(false)
   const [detectionError, setDetectionError] = useState(false)
   const [ocrState, setOcrState] = useState<{ id: number; status: 'running' | 'empty' | 'error' }>()
   const readingNumber = ocrState?.status === 'running'
   const radius = ((cloth.right - cloth.left) * diameterRatio) / 200
-  const shots = findShots(balls, radius, includeBanks)
-  const shot = shots.find((candidate) => candidate.id === shotId) ?? shots[0]
   const cueCount = balls.filter((ball) => ball.type === 'cue').length
   const unclassifiedCount = balls.filter((ball) => ball.type === 'unknown').length
 
@@ -130,7 +128,6 @@ export function BallEditor({
     setBalls(result)
     nextId.current = result.length + 1
     setSelectedId(result.find((ball) => ball.type === 'cue')?.id ?? result[0]?.id ?? 0)
-    setShotId(undefined)
     setPredictions(result)
   }
 
@@ -158,6 +155,11 @@ export function BallEditor({
     } finally {
       setDetecting(false)
     }
+  }
+
+  if (confirmed) {
+    return <ShotPreview balls={balls} diameterRatio={diameterRatio} onDiameterChange={setDiameterRatio}
+      onEdit={() => setConfirmed(false)} />
   }
 
   return (
@@ -198,17 +200,6 @@ export function BallEditor({
           {pockets.map((pocket) => (
             <circle key={pocket.name} className="pocket" cx={pocket.x} cy={pocket.y} r={radius * 1.65} />
           ))}
-          {shot && (
-            <g className="shot-paths" pointerEvents="none">
-              <polyline className="cue-path" points={shot.cuePath.map((p) => `${p.x},${p.y}`).join(' ')} />
-              <polyline
-                className="object-path"
-                points={shot.objectPath.map((p) => `${p.x},${p.y}`).join(' ')}
-              />
-              <circle className="shot-contact" cx={shot.cuePath[1].x} cy={shot.cuePath[1].y} r={radius} />
-              <circle className="shot-pocket" cx={shot.pocket.x} cy={shot.pocket.y} r={radius * 1.65} />
-            </g>
-          )}
           {balls.map((ball) => (
             <g
               key={ball.id}
@@ -407,56 +398,11 @@ export function BallEditor({
           ? '球を検出できませんでした。球を手動で追加できます。'
           : '球を選ぶと、推定した番号候補を確認できます。'}
       </p>
-      <div className="shot-controls">
-        <h3>ショット候補</h3>
-        <label>
-          球の直径（卓の内側の長さに対する割合）
-          <select value={diameterRatio} onChange={(event) => setDiameterRatio(Number(event.target.value))}>
-            {[2.25, 3, 4, 5, 6].map((value) => (
-              <option key={value} value={value}>
-                {value}%
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={includeBanks}
-            onChange={(event) => setIncludeBanks(event.target.checked)}
-          />
-          的球のクッション反射を含める
-        </label>
-        {shot ? (
-          <>
-            <label>
-              表示する候補
-              <select value={shot.id} onChange={(event) => setShotId(event.target.value)}>
-                {shots.map((candidate, index) => {
-                  const targetIndex = balls.findIndex((ball) => ball.id === candidate.targetId)
-                  const number = balls[targetIndex]?.number
-                  const name = number ? `${number}番球` : `的球（配置順 ${targetIndex + 1}）`
-                  return (
-                    <option key={candidate.id} value={candidate.id}>
-                      {index + 1}. {name} → {candidate.pocket.name}・
-                      {candidate.objectPath.length > 2 ? 'クッション1回' : '直入れ'}
-                    </option>
-                  )
-                })}
-              </select>
-            </label>
-            <p className="editor-note">
-              白の破線は手球、黄色の線は的球の軌道です。カット角 約{Math.round(shot.cut)}°
-            </p>
-          </>
-        ) : (
-          <p className="editor-note">
-            {cueCount !== 1
-              ? '手球を1個配置してください。'
-              : 'この配置では通り道の空いた候補が見つかりません。'}
-          </p>
-        )}
-      </div>
+      <button type="button" className="shot-replay" disabled={cueCount !== 1 || balls.length < 2 || detecting || readingNumber}
+        onClick={() => setConfirmed(true)}>配置を確定してコースを見る</button>
+      {cueCount !== 1 || balls.length < 2 ? (
+        <p className="editor-note">手球を1個、的球を1個以上配置すると確定できます。</p>
+      ) : null}
     </section>
   )
 }
