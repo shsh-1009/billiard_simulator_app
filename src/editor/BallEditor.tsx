@@ -253,15 +253,6 @@ export function BallEditor({
               </button>
             ))}
           </div>
-          <BallVisionCheck ball={selected} photo={originalPhoto} corners={corners} radius={radius}
-            lensStrength={lensStrength} disabled={detecting || readingNumber}
-            onApply={({ type, number }) => {
-              const currentNumber = selected?.number
-              const compatible = currentNumber !== undefined &&
-                ((type === 'solid' && currentNumber <= 8) || (type === 'stripe' && currentNumber >= 9))
-              updateSelected({ type, number: number ?? (compatible ? currentNumber : undefined) })
-              typeDialog.current?.close()
-            }} />
           <button className="ball-type-cancel" type="button" onClick={() => typeDialog.current?.close()}>
             キャンセル
           </button>
@@ -302,6 +293,26 @@ export function BallEditor({
           {detecting ? '解析中…' : 'ONNXモデルで検出'}
         </button>
       </div>
+      <BallVisionCheck balls={balls} photo={originalPhoto} corners={corners} radius={radius}
+        lensStrength={lensStrength} disabled={detecting || readingNumber}
+        onApply={(results) => {
+          const suggestions = new Map(results.map(({ ball, suggestion }) => [ball, suggestion]))
+          setBalls(current => {
+            let cueExists = current.some(ball => ball.type === 'cue')
+            return current.map(ball => {
+              const suggestion = suggestions.get(ball)
+              if (!suggestion || ball.identityReviewed || suggestion.type === 'unknown' ||
+                  suggestion.type === 'cue' && cueExists && ball.type !== 'cue') return ball
+              if (suggestion.type === 'cue') cueExists = true
+              const currentNumber = ball.number
+              const compatible = currentNumber !== undefined &&
+                ((suggestion.type === 'solid' && currentNumber <= 8) ||
+                  (suggestion.type === 'stripe' && currentNumber >= 9))
+              return { ...ball, type: suggestion.type,
+                number: suggestion.number ?? (compatible ? currentNumber : undefined) }
+            })
+          })
+        }} />
       {modelError && (
         <p role="status" className="editor-note">
           {modelError}

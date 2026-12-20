@@ -149,7 +149,7 @@ export async function detectModelBalls(
   }
 }
 
-export async function locateBallCrop(originalPhoto: string, corners: Point[], ball: Point, radius: number, lensStrength: number) {
+export async function prepareBallCrop(originalPhoto: string, corners: Point[], radius: number, lensStrength: number) {
   const original = new Image()
   original.src = originalPhoto
   await original.decode()
@@ -167,23 +167,26 @@ export async function locateBallCrop(originalPhoto: string, corners: Point[], ba
     const projected = distortPoint(projectPoint(h, point), lensStrength, aspect)
     return { x: projected.x * original.naturalWidth, y: projected.y * original.naturalHeight }
   }
-  const center = project(ball)
-  const edgeX = project({ x: ball.x + radius, y: ball.y })
-  const edgeY = project({ x: ball.x, y: ball.y + radius })
-  const cropRadius = Math.max(
-    10,
-    1.35 *
-      Math.max(
-        Math.hypot(edgeX.x - center.x, edgeX.y - center.y),
-        Math.hypot(edgeY.x - center.x, edgeY.y - center.y),
-      ),
-  )
-  if (![center.x, center.y, cropRadius].every(Number.isFinite)) throw new Error('Invalid table calibration')
-  return { original, center, cropRadius }
+  return (ball: Point) => {
+    const center = project(ball)
+    const edgeX = project({ x: ball.x + radius, y: ball.y })
+    const edgeY = project({ x: ball.x, y: ball.y + radius })
+    const cropRadius = Math.max(
+      10,
+      1.35 *
+        Math.max(
+          Math.hypot(edgeX.x - center.x, edgeX.y - center.y),
+          Math.hypot(edgeY.x - center.x, edgeY.y - center.y),
+        ),
+    )
+    if (![center.x, center.y, cropRadius].every(Number.isFinite)) throw new Error('Invalid table calibration')
+    return { original, center, cropRadius }
+  }
 }
 
 export async function recognizeNumber(originalPhoto: string, corners: Point[], ball: Point, radius: number, lensStrength: number) {
   const { readBallNumber } = await import('./ballNumberOcr')
-  const { center, cropRadius } = await locateBallCrop(originalPhoto, corners, ball, radius, lensStrength)
+  const locateBallCrop = await prepareBallCrop(originalPhoto, corners, radius, lensStrength)
+  const { center, cropRadius } = locateBallCrop(ball)
   return readBallNumber(originalPhoto, center, cropRadius)
 }
