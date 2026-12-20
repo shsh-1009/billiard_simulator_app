@@ -1,4 +1,5 @@
 import { env, InferenceSession, Tensor } from 'onnxruntime-web/wasm'
+import { classifyBallNet, type BallProposal } from './ballNet'
 import { readBallPattern } from './ballPattern'
 import runtimeUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url'
 
@@ -27,12 +28,17 @@ function overlap(a: Detection, b: Detection) {
   return intersection / (a.width * a.height + b.width * b.height - intersection)
 }
 
-export async function detectWithYolo(model: File, image: ImageBitmap) {
+export async function detectWithModel(model: File, image: ImageBitmap, requestProposals: () => Promise<BallProposal[]>) {
   env.wasm.numThreads = 1
   env.wasm.wasmPaths = { wasm: runtimeUrl }
   const session = await InferenceSession.create(await model.arrayBuffer(), { executionProviders: ['wasm'] })
   try {
     const [input] = session.inputMetadata
+    const isBallNet = input?.isTensor && input.type === 'float32' &&
+      input.shape.length === 4 && input.shape[1] === 3 && input.shape[2] === 32 && input.shape[3] === 32 &&
+      ['kind', 'family', 'stripe'].every(name => session.outputNames.includes(name))
+    if (isBallNet) return await classifyBallNet(session, image, await requestProposals())
+
     if (!input?.isTensor || input.type !== 'float32' || input.shape.length !== 4 ||
         input.shape[1] !== 3 || session.inputNames.length !== 1) {
       throw new Error('Expected a YOLOv8 RGB float32 ONNX input')

@@ -137,7 +137,7 @@ export function BallEditor({
     setModelError(undefined)
     setDetectionError(false)
     try {
-      applyDetections(await detectModelBalls(model, originalPhoto, corners, lensStrength, radius))
+      applyDetections(await detectModelBalls(model, originalPhoto, photo, corners, lensStrength, radius))
     } catch (error) {
       setModelError(error instanceof Error ? error.message : 'モデルの実行に失敗しました。')
     } finally {
@@ -277,7 +277,7 @@ export function BallEditor({
       </button>
       <div className="editor-actions">
         <label>
-          ONNXファイル（7色版・Cologne v9）{' '}
+          ONNXファイル（YOLOv8・BallNet）{' '}
           <input
             type="file"
             accept=".onnx"
@@ -289,7 +289,7 @@ export function BallEditor({
           />
         </label>
         <button type="button" onClick={detectWithModel} disabled={!model || detecting || readingNumber}>
-          ONNXモデルで検出
+          {detecting ? '解析中…' : 'ONNXモデルで検出'}
         </button>
       </div>
       {modelError && (
@@ -395,7 +395,7 @@ export function BallEditor({
       )}
       <p className="editor-note">
         {detected && balls.length === 0
-          ? '球を検出できませんでした。球を手動で追加できます。'
+          ? '球を検出できませんでした。球の直径を確認するか、手動で追加してください。'
           : '球を選ぶと、推定した番号候補を確認できます。'}
       </p>
       <button type="button" className="shot-replay" disabled={cueCount !== 1 || balls.length < 2 || detecting || readingNumber}

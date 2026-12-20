@@ -31,6 +31,10 @@ npm run dev
 
 [7色版YOLOv8の best.onnx](https://github.com/danilwithonei/billiard_balls_detection/blob/main/with_yolov8/best.onnx) を取得し、球配置画面の「ONNXファイル」で選んで「ONNXモデルで検出」を押します。元写真から球の位置と色を検出し、色に対応する番号候補を表示します。番号の確定は手動です。モデルはブラウザで実行します。モデル自体の利用・再配布条件は未確認です。
 
+## BallNetで球の候補を分類する
+
+[ballnet.onnx](https://github.com/phnam05/billiard-ball-tracking/blob/main/billiards/models/ballnet.onnx) を球配置画面の「ONNXファイル」で選び、「ONNXモデルで検出」を押します。アプリの画像処理で球の位置候補を作り、BallNetが元写真の切り出し画像から球かどうか、色、ソリッド・ストライプを推定します。`best.onnx` の読み込みは不要です。
+
 ## Cologneモデルでの球検出
 
 球配置画面で Cologne Billiard Balls v9 の学習済み ONNX ファイルを選び、「ONNXモデルで検出」を押します。YOLOv8の16クラスの検出モデルを、NMSなしでエクスポートしたファイルが必要です。クラス順はCologne v9の公開クラス一覧を参照します。元写真とモデルは端末内で処理されます。

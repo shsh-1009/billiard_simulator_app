@@ -4,7 +4,7 @@ import { isPlayableDetection } from './pocketFilter'
 import type { Ball } from '../editor/ball'
 import { cloth, tableSize, type Point } from '../shots'
 import { detectBalls, identifyBalls } from './ballDetection'
-import type { detectWithYolo } from './yoloModel'
+import type { detectWithModel } from './yoloModel'
 
 export async function detectPhotoBalls(photo: string, ballRadius: number): Promise<Ball[]> {
   const image = new Image()
@@ -46,6 +46,7 @@ export async function detectPhotoBalls(photo: string, ballRadius: number): Promi
 export async function detectModelBalls(
   model: File,
   originalPhoto: string,
+  correctedPhoto: string,
   corners: Point[],
   lensStrength: number,
   ballRadius: number,
@@ -57,21 +58,43 @@ export async function detectModelBalls(
     source.src = originalPhoto
     await source.decode()
     const aspect = source.naturalWidth / source.naturalHeight
-    const matrix = await solveHomography(corners.map(point => undistortPoint(point, lensStrength, aspect)), [
+    const originalCorners = corners.map(point => undistortPoint(point, lensStrength, aspect))
+    const tableCorners = [
       { x: cloth.left, y: cloth.top },
       { x: cloth.right, y: cloth.top },
       { x: cloth.right, y: cloth.bottom },
       { x: cloth.left, y: cloth.bottom },
-    ])
+    ]
+    const matrix = await solveHomography(originalCorners, tableCorners)
     bitmap = await createImageBitmap(source)
     const image = bitmap
     const detector = new Worker(new URL('./yoloModel.worker.ts', import.meta.url), { type: 'module' })
     worker = detector
-    type Detections = Awaited<ReturnType<typeof detectWithYolo>>
+    type Detections = Awaited<ReturnType<typeof detectWithModel>>
     const detections = await new Promise<Detections>((resolve, reject) => {
-      detector.onmessage = ({ data }: MessageEvent<{ detections: Detections } | { error: string }>) => {
-        if ('error' in data) reject(new Error(data.error))
-        else resolve(data.detections)
+      detector.onmessage = async ({ data }: MessageEvent<{ detections: Detections } | { error: string } | { needsProposals: true }>) => {
+        if ('error' in data) {
+          reject(new Error(data.error))
+        } else if ('detections' in data) {
+          resolve(data.detections)
+        } else {
+          try {
+            const inverse = await solveHomography(tableCorners, originalCorners)
+            const project = (point: Point) => distortPoint(projectPoint(inverse, point), lensStrength, aspect)
+            const candidates = await detectPhotoBalls(correctedPhoto, ballRadius)
+            const proposals = candidates.map(ball => {
+              const point = project(ball)
+              const xEdge = project({ x: ball.x + ballRadius, y: ball.y })
+              const yEdge = project({ x: ball.x, y: ball.y + ballRadius })
+              const radius = Math.max(...[xEdge, yEdge].map(edge => Math.hypot(
+                (edge.x - point.x) * source.naturalWidth, (edge.y - point.y) * source.naturalHeight)))
+              return { ...point, radius }
+            })
+            detector.postMessage(proposals)
+          } catch (error) {
+            reject(error)
+          }
+        }
       }
       detector.onerror = () => reject(new Error('ONNX Runtimeの読み込みに失敗しました。'))
       detector.postMessage({ model, image }, [image])
