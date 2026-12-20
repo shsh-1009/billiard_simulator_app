@@ -15,3 +15,10 @@
 .ball-stripe { stroke: #877d38; pointer-events: none; }
 .ball-legend { margin-top: 10px; color: #b7c3b8; font-size: 12px; line-height: 1.5; }
 .lens-setting { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; font-size: 13px; }
+.ball-type-dialog { width: min(340px, calc(100% - 32px)); padding: 0; border: 1px solid #405349; border-radius: 20px; background: #16241f; color: #f5f7f2; }
+.ball-type-dialog::backdrop { background: rgb(6 12 10 / .7); }
+.ball-type-content { display: grid; gap: 16px; padding: 20px; }
+.ball-type-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.ball-type-dialog button { min-height: 46px; border: 1px solid #405349; border-radius: 10px; background: #1d3028; color: inherit; font: inherit; }
+.ball-type-dialog button[aria-pressed="true"] { background: #d9ed4a; color: #101820; border-color: #d9ed4a; }
+.ball-type-dialog .ball-type-cancel { background: transparent; }

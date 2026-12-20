@@ -63,5 +63,13 @@ export function readBallPattern(image: ImageBitmap, box: { x: number; y: number;
   const context = canvas.getContext('2d')
   if (!context) return 'unknown'
   context.drawImage(image, x, y, width, height, 0, 0, sampleSize, sampleSize)
+  const type = classifyBallPattern(context.getImageData(0, 0, sampleSize, sampleSize))
+  if (type !== 'unknown') return type
+
+  // Loose model boxes can include the cloth or a shadow around the ball.
+  // Retry on the center only when the full crop was inconclusive.
+  const inset = .10
+  context.drawImage(image, x + width * inset, y + height * inset,
+    width * (1 - 2 * inset), height * (1 - 2 * inset), 0, 0, sampleSize, sampleSize)
   return classifyBallPattern(context.getImageData(0, 0, sampleSize, sampleSize))
 }
