@@ -59,7 +59,7 @@ export async function classifyBallNet(session: InferenceSession, image: ImageBit
         }
         for (const [index, proposal] of batch.entries()) {
           const detected = highest(kind.data, index * 3, 3)
-          if (detected.index === 0) continue
+          if (detected.index === 0 || detected.score < .78) continue
           const color = highest(family.data, index * 9, 9)
           const { number, color: name } = families[color.index]
           const stripeScore = 1 / (1 + Math.exp(-stripe.data[index]))
@@ -68,7 +68,7 @@ export async function classifyBallNet(session: InferenceSession, image: ImageBit
           const numbers = type === 'cue' || color.score < .55 ? [] :
             number === 8 || type === 'solid' ? [number] :
               type === 'stripe' ? [number + 8] : [number, number + 8]
-          accepted.push({ x: proposal.x, y: proposal.y, score: detected.score, type, numbers,
+          accepted.push({ x: proposal.x, y: proposal.y, radius: proposal.radius, score: detected.score, type, numbers,
             color: type === 'cue' ? '白' : color.score >= .55 ? name : undefined })
         }
       } finally {
@@ -78,6 +78,5 @@ export async function classifyBallNet(session: InferenceSession, image: ImageBit
       tensor.dispose()
     }
   }
-  const cue = accepted.filter(ball => ball.type === 'cue').sort((a, b) => b.score - a.score)[0]
-  return accepted.map(ball => ball.type === 'cue' && ball !== cue ? { ...ball, type: 'unknown' as const } : ball)
+  return accepted
 }

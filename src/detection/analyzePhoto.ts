@@ -3,10 +3,10 @@ import { distortPoint, undistortPoint } from '../calibration/lens'
 import { isPlayableDetection } from './pocketFilter'
 import type { Ball } from '../editor/ball'
 import { cloth, tableSize, type Point } from '../shots'
-import { detectBalls, identifyBalls } from './ballDetection'
+import { detectBalls, identifyBalls, refineBallCenters } from './ballDetection'
 import type { detectWithModel } from './yoloModel'
 
-export async function detectPhotoBalls(photo: string, ballRadius: number): Promise<Ball[]> {
+async function findPhotoCandidates(photo: string, forModel: boolean) {
   const image = new Image()
   image.src = photo
   await image.decode()
@@ -21,9 +21,9 @@ export async function detectPhotoBalls(photo: string, ballRadius: number): Promi
   }
   const preview = readPixels(240, 120)
   const full = readPixels(tableSize.width, tableSize.height)
-  const candidates = await new Promise<ReturnType<typeof identifyBalls>>((resolve, reject) => {
+  return new Promise<ReturnType<typeof refineBallCenters> | ReturnType<typeof identifyBalls>>((resolve, reject) => {
     const worker = new Worker(new URL('./ballDetection.worker.ts', import.meta.url), { type: 'module' })
-    worker.onmessage = (event: MessageEvent<ReturnType<typeof identifyBalls>>) => {
+    worker.onmessage = (event: MessageEvent<ReturnType<typeof refineBallCenters> | ReturnType<typeof identifyBalls>>) => {
       worker.terminate()
       resolve(event.data)
     }
@@ -31,14 +31,21 @@ export async function detectPhotoBalls(photo: string, ballRadius: number): Promi
       worker.terminate()
       reject(new Error('Ball detection worker failed'))
     }
-    worker.postMessage({ preview, full })
-  }).catch(() => identifyBalls(full, detectBalls(preview.data, preview.width, preview.height)))
+    worker.postMessage({ preview, full, forModel })
+  }).catch(() => {
+    const raw = detectBalls(preview.data, preview.width, preview.height, forModel)
+    return forModel ? refineBallCenters(full, raw, true) : identifyBalls(full, raw)
+  })
+}
+
+export async function detectPhotoBalls(photo: string, ballRadius: number): Promise<Ball[]> {
+  const candidates = await findPhotoCandidates(photo, false)
 
   return candidates.map(candidate => ({
     x: cloth.left + candidate.x * (cloth.right - cloth.left),
     y: cloth.top + candidate.y * (cloth.bottom - cloth.top),
-    type: candidate.type,
-    suggestions: candidate.numbers,
+    type: 'type' in candidate ? candidate.type : 'unknown' as const,
+    suggestions: 'numbers' in candidate ? candidate.numbers : undefined,
   })).filter(ball => isPlayableDetection(ball, ballRadius))
     .map((ball, index) => ({ ...ball, id: index + 1 }))
 }
@@ -81,14 +88,21 @@ export async function detectModelBalls(
           try {
             const inverse = await solveHomography(tableCorners, originalCorners)
             const project = (point: Point) => distortPoint(projectPoint(inverse, point), lensStrength, aspect)
-            const candidates = await detectPhotoBalls(correctedPhoto, ballRadius)
-            const proposals = candidates.map(ball => {
+            const candidates = await findPhotoCandidates(correctedPhoto, true)
+            const width = cloth.right - cloth.left
+            const height = cloth.bottom - cloth.top
+            const proposals = candidates.flatMap(candidate => {
+              const ball = { x: cloth.left + candidate.x * width, y: cloth.top + candidate.y * height }
+              if (!isPlayableDetection(ball, ballRadius)) return []
               const point = project(ball)
-              const xEdge = project({ x: ball.x + ballRadius, y: ball.y })
-              const yEdge = project({ x: ball.x, y: ball.y + ballRadius })
-              const radius = Math.max(...[xEdge, yEdge].map(edge => Math.hypot(
-                (edge.x - point.x) * source.naturalWidth, (edge.y - point.y) * source.naturalHeight)))
-              return { ...point, radius }
+              const localRadius = Math.max(ballRadius * .75, Math.min(ballRadius * 2.5, candidate.radius * width))
+              const edges = [
+                project({ x: ball.x + localRadius, y: ball.y }),
+                project({ x: ball.x, y: ball.y + localRadius }),
+              ].map(edge => Math.hypot((edge.x - point.x) * source.naturalWidth,
+                (edge.y - point.y) * source.naturalHeight))
+              const radius = Math.sqrt(edges[0] * edges[1])
+              return Number.isFinite(radius) ? [{ ...point, radius }] : []
             })
             detector.postMessage(proposals)
           } catch (error) {
@@ -101,13 +115,29 @@ export async function detectModelBalls(
       bitmap = undefined
     })
     const result: Ball[] = []
-    for (const detection of detections) {
-      const point = projectPoint(matrix, undistortPoint(detection, lensStrength, aspect))
+    const acceptedBallNet: Array<Point & { radius: number; color?: string }> = []
+    let cueFound = false
+    const toTable = (point: Point) => projectPoint(matrix, undistortPoint(point, lensStrength, aspect))
+    for (const detection of detections.sort((a, b) => b.score - a.score)) {
+      const point = toTable(detection)
       if (!isPlayableDetection(point, ballRadius, detection.score)) continue
+      if ('radius' in detection) {
+        const edgeX = toTable({ x: detection.x + detection.radius / source.naturalWidth, y: detection.y })
+        const edgeY = toTable({ x: detection.x, y: detection.y + detection.radius / source.naturalHeight })
+        const separation = Math.max(ballRadius * 2.1, 2.5 * Math.sqrt(
+          Math.hypot(edgeX.x - point.x, edgeX.y - point.y) *
+          Math.hypot(edgeY.x - point.x, edgeY.y - point.y)))
+        if (acceptedBallNet.some(other => Math.hypot(other.x - point.x, other.y - point.y) <
+            Math.max(separation, other.radius,
+              detection.color && detection.color === other.color ? ballRadius * 3.9 : 0))) continue
+        acceptedBallNet.push({ ...point, radius: separation, color: detection.color })
+      }
+      const type = detection.type === 'cue' && cueFound ? 'unknown' : detection.type
+      if (type === 'cue') cueFound = true
       result.push({
         ...point,
         id: result.length + 1,
-        type: detection.type,
+        type,
         suggestions: detection.numbers,
         detectedColor: detection.color,
       })
@@ -119,8 +149,7 @@ export async function detectModelBalls(
   }
 }
 
-export async function recognizeNumber(originalPhoto: string, corners: Point[], ball: Point, radius: number, lensStrength: number) {
-  const { readBallNumber } = await import('./ballNumberOcr')
+export async function locateBallCrop(originalPhoto: string, corners: Point[], ball: Point, radius: number, lensStrength: number) {
   const original = new Image()
   original.src = originalPhoto
   await original.decode()
@@ -150,5 +179,11 @@ export async function recognizeNumber(originalPhoto: string, corners: Point[], b
       ),
   )
   if (![center.x, center.y, cropRadius].every(Number.isFinite)) throw new Error('Invalid table calibration')
+  return { original, center, cropRadius }
+}
+
+export async function recognizeNumber(originalPhoto: string, corners: Point[], ball: Point, radius: number, lensStrength: number) {
+  const { readBallNumber } = await import('./ballNumberOcr')
+  const { center, cropRadius } = await locateBallCrop(originalPhoto, corners, ball, radius, lensStrength)
   return readBallNumber(originalPhoto, center, cropRadius)
 }

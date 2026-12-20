@@ -43,6 +43,10 @@ npm run dev
 
 対象プロジェクトにアクセスできる場合は、Roboflowのモデル画面の **Download Weights** またはPython SDKでの取得を確認してください。アクセスできない場合は、公開者のCologneに v9 のONNXまたは元のYOLOv8 `.pt` とクラス順、利用・再配布条件を問い合わせてください。[Roboflowの重み取得手順](https://docs.roboflow.com/models/model-weights/download-roboflow-model-weights)
 
+## 画像LLMで球を確認
+
+球をタップして「画像LLMで確認」を押すと、SmolVLM-256Mが元写真から切り出した球の種類と、写っている番号を推定します。「LLM候補を反映」を押すと配置に反映します。初回はモデルのダウンロードが必要です。画像はブラウザ内で処理し、WebGPUが使えない場合はWebAssemblyで試します。卓全体の位置検出には、上記の専用モデルを使います。
+
 ## RustのWebAssemblyを更新
 
 四隅の射影変換は `src/calibration/homography.wasm` を使用します。Rustのソースを変更した場合は、次のコマンドでバイナリを更新します。通常のViteビルドにはコンパイル済みバイナリを使います。

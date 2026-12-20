@@ -4,6 +4,7 @@ import { detectPhotoBalls, detectModelBalls, recognizeNumber } from '../detectio
 import { cloth, pockets, tableSize, type Point } from '../shots'
 import type { Ball } from './ball'
 import { saveAnnotations } from './saveAnnotations'
+import { BallVisionCheck } from './BallVisionCheck'
 import { ShotPreview } from './ShotPreview'
 
 export function BallEditor({
@@ -252,6 +253,15 @@ export function BallEditor({
               </button>
             ))}
           </div>
+          <BallVisionCheck ball={selected} photo={originalPhoto} corners={corners} radius={radius}
+            lensStrength={lensStrength} disabled={detecting || readingNumber}
+            onApply={({ type, number }) => {
+              const currentNumber = selected?.number
+              const compatible = currentNumber !== undefined &&
+                ((type === 'solid' && currentNumber <= 8) || (type === 'stripe' && currentNumber >= 9))
+              updateSelected({ type, number: number ?? (compatible ? currentNumber : undefined) })
+              typeDialog.current?.close()
+            }} />
           <button className="ball-type-cancel" type="button" onClick={() => typeDialog.current?.close()}>
             キャンセル
           </button>

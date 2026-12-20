@@ -5,7 +5,7 @@ const directions = Array.from({ length: 8 }, (_, index) => {
 
 type Candidate = { x: number; y: number; radius: number; score: number; whiteScore: number }
 
-export function detectBalls(pixels: Uint8ClampedArray, width: number, height: number) {
+export function detectBalls(pixels: Uint8ClampedArray, width: number, height: number, forModel = false) {
   const candidates: Candidate[] = []
   for (const radius of [3, 4, 6, 8]) {
     const margin = radius + 2
@@ -35,7 +35,7 @@ export function detectBalls(pixels: Uint8ClampedArray, width: number, height: nu
           const max = Math.max(pixels[i], pixels[i + 1], pixels[i + 2])
           return min > 205 && max - min < 33
         })
-        if (edges[2] >= (white ? 8 : 19)) candidates.push({ x, y, radius, score, whiteScore: white ? edges[2] - edges[7] * .35 : -Infinity })
+        if (edges[2] >= (white ? 8 : forModel ? 14 : 19)) candidates.push({ x, y, radius, score, whiteScore: white ? edges[2] - edges[7] * .35 : -Infinity })
       }
     }
   }
@@ -45,22 +45,22 @@ export function detectBalls(pixels: Uint8ClampedArray, width: number, height: nu
   const selected: Candidate[] = cue ? [cue] : []
   for (const candidate of candidates.sort((a, b) => b.score - a.score)) {
     if (selected.some(ball => Math.hypot(ball.x - candidate.x, ball.y - candidate.y) <
-      Math.max(16, ball.radius + candidate.radius))) continue
+      Math.max(forModel ? 7 : 16, (ball.radius + candidate.radius) * (forModel ? .65 : 1)))) continue
     selected.push(candidate)
-    if (selected.length === 16) break
+    if (selected.length === (forModel ? 48 : 16)) break
   }
 
   return selected.map(ball => ({ x: ball.x / width, y: ball.y / height, radius: ball.radius / width, cue: ball === cue }))
 }
 
-export function refineBallCenters(image: ImageData, balls: ReturnType<typeof detectBalls>) {
+export function refineBallCenters(image: ImageData, balls: ReturnType<typeof detectBalls>, estimateRadius = false) {
   const { data, width, height } = image
   return balls.map(ball => {
     const centerX = Math.round(ball.x * width)
     const centerY = Math.round(ball.y * height)
     const radius = ball.radius * width
     const range = Math.round(radius * .55)
-    let best = { x: centerX, y: centerY, score: -Infinity }
+    let best = { x: centerX, y: centerY, radius, score: -Infinity }
     for (let y = centerY - range; y <= centerY + range; y += 2) {
       for (let x = centerX - range; x <= centerX + range; x += 2) {
         for (const scale of [.75, 1, 1.25]) {
@@ -74,11 +74,11 @@ export function refineBallCenters(image: ImageData, balls: ReturnType<typeof det
               Math.abs(data[a + 2] - data[b + 2])) / 3
           }).sort((a, b) => a - b)
           const score = edges[2] + edges[4] * .35 - Math.hypot(x - centerX, y - centerY) * 1.3
-          if (score > best.score) best = { x, y, score }
+          if (score > best.score) best = { x, y, radius: radius * scale, score }
         }
       }
     }
-    return { ...ball, x: best.x / width, y: best.y / height }
+    return { ...ball, x: best.x / width, y: best.y / height, radius: estimateRadius ? best.radius / width : ball.radius }
   })
 }
 

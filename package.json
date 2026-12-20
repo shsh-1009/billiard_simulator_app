@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@huggingface/transformers": "^4.3.2",
     "@vitejs/plugin-react": "^4.3.4",
     "onnxruntime-web": "^1.24.3",
     "react": "^18.3.1",
