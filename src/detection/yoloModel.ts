@@ -1,4 +1,5 @@
 import { env, InferenceSession, Tensor } from 'onnxruntime-web/wasm'
+import { readBallPattern } from './ballPattern'
 import runtimeUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url'
 
 const cologneNumbers = [8, 10, 2, 15, 7, 14, 6, 13, 5, 12, 4, 11, 3, 0, 1, 9]
@@ -106,10 +107,12 @@ export async function detectWithYolo(model: File, image: ImageBitmap) {
           }
         }
         const color = colorLabels[detection.classIndex]
+        const type = detection === strongestWhite ? 'cue' :
+          detection.classIndex === 0 ? 'solid' :
+          detection.classIndex === 5 ? 'unknown' : readBallPattern(image, detection)
         return {
           ...detection,
-          type: detection === strongestWhite ? 'cue' as const :
-            detection.classIndex === 0 ? 'solid' as const : 'unknown' as const,
+          type,
           numbers: color.numbers,
           color: color.color,
         }
