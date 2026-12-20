@@ -7,7 +7,7 @@ function App() {
   const [photo, setPhoto] = useState<string | null>(null)
   const [lensStrength, setLensStrength] = useState(0)
   const [previousCorners, setPreviousCorners] = useState<Point[]>()
-  const [calibration, setCalibration] = useState<{ photo: string; corners: Point[] } | null>(null)
+  const [calibration, setCalibration] = useState<{ photo: string; corners: Point[]; withVision: boolean } | null>(null)
 
   const handlePhoto = (file?: File) => {
     if (file) {
@@ -65,10 +65,10 @@ function App() {
           photo={photo}
           initialCorners={previousCorners}
           initialLensStrength={lensStrength}
-          onComplete={(result, corners, strength) => {
+          onComplete={(result, corners, strength, withVision) => {
             setLensStrength(strength)
             setPreviousCorners(corners)
-            setCalibration({ photo: result, corners })
+            setCalibration({ photo: result, corners, withVision })
           }}
         />
       )}
@@ -78,6 +78,7 @@ function App() {
           originalPhoto={photo}
           corners={calibration.corners}
           lensStrength={lensStrength}
+          startWithVision={calibration.withVision}
           onRecalibrate={() => setCalibration(null)}
         />
       )}

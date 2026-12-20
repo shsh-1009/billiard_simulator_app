@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { prepareBallCrop } from '../detection/analyzePhoto'
 import { cropFingerprint, loadVisionCheckpoint, markVisionRunning, saveVisionCheckpoint, wasVisionInterrupted } from '../detection/visionCheckpoint'
 import type { VisionMessage, VisionSuggestion } from '../detection/visionResult'
@@ -49,7 +49,7 @@ function infer(worker: Worker, crop: Blob, signal: AbortSignal, safeMode: boolea
 }
 
 export function BallVisionCheck({
-  balls, photo, corners, radius, lensStrength, disabled, onApply,
+  balls, photo, corners, radius, lensStrength, disabled, autoStart, onAutoStart, onApply,
 }: {
   balls: Ball[]
   photo: string
@@ -57,6 +57,8 @@ export function BallVisionCheck({
   radius: number
   lensStrength: number
   disabled: boolean
+  autoStart: boolean
+  onAutoStart: () => void
   onApply: (suggestions: Result[]) => void
 }) {
   const run = useRef<AbortController | undefined>(undefined)
@@ -75,7 +77,7 @@ export function BallVisionCheck({
   const changes = applicable.filter(result => result.suggestion.type !== 'cue' || result === firstCue)
   const reviewed = results.filter(({ ball }) => balls.includes(ball))
 
-  async function analyze() {
+  const analyze = useCallback(async () => {
     if (run.current || disabled || !balls.length) return
     const controller = new AbortController()
     const { signal } = controller
@@ -142,7 +144,14 @@ export function BallVisionCheck({
         if (!signal.aborted) setProgress(undefined)
       }
     }
-  }
+  }, [balls, corners, disabled, interrupted, lensStrength, photo, radius, results])
+
+  useEffect(() => {
+    if (!autoStart || disabled || !balls.length) return
+    onAutoStart()
+    void analyze()
+  }, [analyze, autoStart, balls.length, disabled, onAutoStart])
+
 
   return <div className="ball-vision-check">
     <button type="button" onClick={analyze} disabled={disabled || Boolean(progress) || !balls.length}>

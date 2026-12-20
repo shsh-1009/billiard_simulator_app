@@ -11,7 +11,7 @@ export function TableCalibration({
   photo: string
   initialCorners?: Point[]
   initialLensStrength: number
-  onComplete: (result: string, corners: Point[], lensStrength: number) => void
+  onComplete: (result: string, corners: Point[], lensStrength: number, withVision: boolean) => void
 }) {
   const [corners, setCorners] = useState<Point[]>(initialCorners ?? [
     { x: 0.08, y: 0.1 },
@@ -87,11 +87,11 @@ export function TableCalibration({
     })
   }
   const [calibrationError, setCalibrationError] = useState(false)
-  const apply = async () => {
+  const apply = async (withVision: boolean) => {
     setWorking(true)
     setCalibrationError(false)
     try {
-      onComplete(await warpImage(photo, corners, lensStrength), corners, lensStrength)
+      onComplete(await warpImage(photo, corners, lensStrength), corners, lensStrength, withVision)
     } catch {
       setCalibrationError(true)
     } finally {
@@ -168,11 +168,16 @@ export function TableCalibration({
           background: '#d9ed4a',
           fontWeight: 800,
         }}
-        onClick={apply}
+        onClick={() => apply(false)}
         disabled={working || detection === 'pending'}
       >
         {working ? '画像を補正中…' : 'この範囲を卓として補正'}
       </button>
+      <div className="editor-actions">
+        <button type="button" disabled={working || detection === 'pending'} onClick={() => apply(true)}>
+          補正して画像LLMで球を推定
+        </button>
+      </div>
       {calibrationError && (
         <p role="status" className="editor-note">
           画像を補正できませんでした。四隅を確認して再試行してください。

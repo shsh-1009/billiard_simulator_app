@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import type { BallType } from '../detection/ballDetection'
 import { detectPhotoBalls, detectModelBalls, recognizeNumber } from '../detection/analyzePhoto'
 import { cloth, pockets, tableSize, type Point } from '../shots'
@@ -7,22 +7,27 @@ import { saveAnnotations } from './saveAnnotations'
 import { BallVisionCheck } from './BallVisionCheck'
 import { ShotPreview } from './ShotPreview'
 
+const defaultDiameterRatio = 2.25
+
 export function BallEditor({
   photo,
   originalPhoto,
   corners,
   lensStrength,
   onRecalibrate,
+  startWithVision,
 }: {
   photo: string
   originalPhoto: string
   corners: Point[]
   lensStrength: number
   onRecalibrate: () => void
+  startWithVision: boolean
 }) {
   const [balls, setBalls] = useState<Ball[]>([])
   const [selectedId, setSelectedId] = useState(0)
-  const [detecting, setDetecting] = useState(false)
+  const [detecting, setDetecting] = useState(startWithVision)
+  const [initialVisionReady, setInitialVisionReady] = useState(false)
   const [predictions, setPredictions] = useState<Ball[]>()
   const detected = predictions !== undefined
   const nextId = useRef(1)
@@ -98,7 +103,7 @@ export function BallEditor({
     )
   }
 
-  const [diameterRatio, setDiameterRatio] = useState(2.25)
+  const [diameterRatio, setDiameterRatio] = useState(defaultDiameterRatio)
   const [confirmed, setConfirmed] = useState(false)
   const [detectionError, setDetectionError] = useState(false)
   const [ocrState, setOcrState] = useState<{ id: number; status: 'running' | 'empty' | 'error' }>()
@@ -125,12 +130,28 @@ export function BallEditor({
   const [model, setModel] = useState<File>()
   const [modelError, setModelError] = useState<string>()
 
-  const applyDetections = (result: Ball[]) => {
+  const applyDetections = useCallback((result: Ball[]) => {
     setBalls(result)
     nextId.current = result.length + 1
     setSelectedId(result.find((ball) => ball.type === 'cue')?.id ?? result[0]?.id ?? 0)
     setPredictions(result)
-  }
+  }, [])
+
+  useEffect(() => {
+    if (!startWithVision) return
+    let cancelled = false
+    const initialRadius = ((cloth.right - cloth.left) * defaultDiameterRatio) / 200
+    void detectPhotoBalls(photo, initialRadius).then(result => {
+      if (cancelled) return
+      applyDetections(result)
+      setInitialVisionReady(result.length > 0)
+    }).catch(() => {
+      if (!cancelled) setDetectionError(true)
+    }).finally(() => {
+      if (!cancelled) setDetecting(false)
+    })
+    return () => { cancelled = true }
+  }, [applyDetections, photo, startWithVision])
 
   const detectWithModel = async () => {
     if (!model) return
@@ -295,6 +316,7 @@ export function BallEditor({
       </div>
       <BallVisionCheck balls={balls} photo={originalPhoto} corners={corners} radius={radius}
         lensStrength={lensStrength} disabled={detecting || readingNumber}
+        autoStart={initialVisionReady} onAutoStart={() => setInitialVisionReady(false)}
         onApply={(results) => {
           const suggestions = new Map(results.map(({ ball, suggestion }) => [ball, suggestion]))
           setBalls(current => {
