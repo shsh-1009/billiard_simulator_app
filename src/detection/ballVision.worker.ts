@@ -1,4 +1,4 @@
-import { AutoModelForVision2Seq, AutoProcessor, RawImage, TextStreamer, env } from '@huggingface/transformers'
+import { AutoModelForVision2Seq, AutoProcessor, RawImage, TextStreamer, Tensor, env } from '@huggingface/transformers'
 import { parseVisionSuggestion, type VisionMessage } from './visionResult'
 
 const modelId = 'HuggingFaceTB/SmolVLM-256M-Instruct'
@@ -41,15 +41,21 @@ async function classify(image: RawImage) {
     skip_special_tokens: true,
     callback_function: token => { answer += token },
   })
-  await model.generate({ ...input, do_sample: false, max_new_tokens: 20, streamer })
-  return parseVisionSuggestion(answer)
+  let generated: unknown
+  try {
+    generated = await model.generate({ ...input, do_sample: false, max_new_tokens: 16, streamer })
+    return parseVisionSuggestion(answer)
+  } finally {
+    const tensors = new Set([...Object.values(input), generated].filter(value => value instanceof Tensor))
+    for (const tensor of tensors) tensor.dispose()
+  }
 }
 
-self.onmessage = async ({ data }: MessageEvent<Blob>) => {
+self.onmessage = async ({ data }: MessageEvent<{ crop: Blob; safeMode: boolean }>) => {
   try {
-    const image = await RawImage.read(data)
+    const image = await RawImage.read(data.crop)
     const gpu = (navigator as Navigator & { gpu?: { requestAdapter(): Promise<unknown> } }).gpu
-    if (!model && gpu && await gpu.requestAdapter().catch(() => undefined)) {
+    if (!data.safeMode && !model && gpu && await gpu.requestAdapter().catch(() => undefined)) {
       try {
         await load('webgpu')
         report({ status: 'result', suggestion: await classify(image) })
