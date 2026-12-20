@@ -33,20 +33,21 @@ export function classifyBallPattern(patch: ImageData): BallType {
     }
   }
 
-  if (!samples || colored / samples < .25) return 'unknown'
+  if (!samples || colored / samples < .20) return 'unknown'
 
   // A stripe leaves broad white caps. A printed number spot or glare usually
   // occupies a smaller part of the outer ring.
-  const whiteSectors = whiteAtEdge.map((count, sector) => count >= edgeSamples[sector] * .55 && count > 0)
+  const whiteSectors = whiteAtEdge.map((count, sector) => count >= edgeSamples[sector] * .47 && count > 0)
   const oppositeCaps = whiteSectors.some((isWhite, sector) => isWhite &&
     whiteSectors[(sector + 1) % 24] &&
     [10, 11, 12, 13, 14].some(offset => whiteSectors[(sector + offset) % 24]))
   const broadCap = whiteSectors.some((isWhite, sector) => isWhite &&
-    [1, 2, 3, 4, 5].every(offset => whiteSectors[(sector + offset) % 24]))
+    [1, 2, 3, 4].every(offset => whiteSectors[(sector + offset) % 24]))
 
-  if ((oppositeCaps && white / samples >= .20) ||
-      (broadCap && white / samples >= .30)) return 'stripe'
-  if (!oppositeCaps && !broadCap && white / samples <= .12 && colored / samples >= .74) return 'solid'
+  if ((oppositeCaps && white / samples >= .15) ||
+      (broadCap && white / samples >= .23)) return 'stripe'
+  if (!oppositeCaps && white / samples <= .16 &&
+      colored / samples >= (broadCap ? .76 : .72)) return 'solid'
   return 'unknown'
 }
 

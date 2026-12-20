@@ -14,3 +14,4 @@
 .ball.unknown circle:not(.ball-hit-area) { fill: #7f8a82; }
 .ball-stripe { stroke: #877d38; pointer-events: none; }
 .ball-legend { margin-top: 10px; color: #b7c3b8; font-size: 12px; line-height: 1.5; }
+.lens-setting { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; font-size: 13px; }

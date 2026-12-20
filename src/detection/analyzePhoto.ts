@@ -1,10 +1,12 @@
 import { projectPoint, solveHomography } from '../calibration/homography'
+import { distortPoint, undistortPoint } from '../calibration/lens'
+import { isPlayableDetection } from './pocketFilter'
 import type { Ball } from '../editor/ball'
 import { cloth, tableSize, type Point } from '../shots'
 import { detectBalls, identifyBalls } from './ballDetection'
 import type { detectWithYolo } from './yoloModel'
 
-export async function detectPhotoBalls(photo: string): Promise<Ball[]> {
+export async function detectPhotoBalls(photo: string, ballRadius: number): Promise<Ball[]> {
   const image = new Image()
   image.src = photo
   await image.decode()
@@ -32,32 +34,35 @@ export async function detectPhotoBalls(photo: string): Promise<Ball[]> {
     worker.postMessage({ preview, full })
   }).catch(() => identifyBalls(full, detectBalls(preview.data, preview.width, preview.height)))
 
-  return candidates.map((candidate, index) => ({
-    id: index + 1,
+  return candidates.map(candidate => ({
     x: cloth.left + candidate.x * (cloth.right - cloth.left),
     y: cloth.top + candidate.y * (cloth.bottom - cloth.top),
     type: candidate.type,
     suggestions: candidate.numbers,
-  }))
+  })).filter(ball => isPlayableDetection(ball, ballRadius))
+    .map((ball, index) => ({ ...ball, id: index + 1 }))
 }
 
 export async function detectModelBalls(
   model: File,
   originalPhoto: string,
   corners: Point[],
+  lensStrength: number,
+  ballRadius: number,
 ): Promise<Ball[]> {
   let worker: Worker | undefined
   let bitmap: ImageBitmap | undefined
   try {
-    const matrix = await solveHomography(corners, [
+    const source = new Image()
+    source.src = originalPhoto
+    await source.decode()
+    const aspect = source.naturalWidth / source.naturalHeight
+    const matrix = await solveHomography(corners.map(point => undistortPoint(point, lensStrength, aspect)), [
       { x: cloth.left, y: cloth.top },
       { x: cloth.right, y: cloth.top },
       { x: cloth.right, y: cloth.bottom },
       { x: cloth.left, y: cloth.bottom },
     ])
-    const source = new Image()
-    source.src = originalPhoto
-    await source.decode()
     bitmap = await createImageBitmap(source)
     const image = bitmap
     const detector = new Worker(new URL('./yoloModel.worker.ts', import.meta.url), { type: 'module' })
@@ -74,11 +79,8 @@ export async function detectModelBalls(
     })
     const result: Ball[] = []
     for (const detection of detections) {
-      const point = projectPoint(matrix, detection)
-      if (
-        !(point.x >= cloth.left && point.x <= cloth.right && point.y >= cloth.top && point.y <= cloth.bottom)
-      )
-        continue
+      const point = projectPoint(matrix, undistortPoint(detection, lensStrength, aspect))
+      if (!isPlayableDetection(point, ballRadius, detection.score)) continue
       result.push({
         ...point,
         id: result.length + 1,
@@ -94,11 +96,12 @@ export async function detectModelBalls(
   }
 }
 
-export async function recognizeNumber(originalPhoto: string, corners: Point[], ball: Point, radius: number) {
+export async function recognizeNumber(originalPhoto: string, corners: Point[], ball: Point, radius: number, lensStrength: number) {
   const { readBallNumber } = await import('./ballNumberOcr')
   const original = new Image()
   original.src = originalPhoto
   await original.decode()
+  const aspect = original.naturalWidth / original.naturalHeight
   const h = await solveHomography(
     [
       { x: cloth.left, y: cloth.top },
@@ -106,9 +109,12 @@ export async function recognizeNumber(originalPhoto: string, corners: Point[], b
       { x: cloth.right, y: cloth.bottom },
       { x: cloth.left, y: cloth.bottom },
     ],
-    corners.map((p) => ({ x: p.x * original.naturalWidth, y: p.y * original.naturalHeight })),
+    corners.map(point => undistortPoint(point, lensStrength, aspect)),
   )
-  const project = (point: Point) => projectPoint(h, point)
+  const project = (point: Point) => {
+    const projected = distortPoint(projectPoint(h, point), lensStrength, aspect)
+    return { x: projected.x * original.naturalWidth, y: projected.y * original.naturalHeight }
+  }
   const center = project(ball)
   const edgeX = project({ x: ball.x + radius, y: ball.y })
   const edgeY = project({ x: ball.x, y: ball.y + radius })

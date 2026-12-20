@@ -9,11 +9,13 @@ export function BallEditor({
   photo,
   originalPhoto,
   corners,
+  lensStrength,
   onRecalibrate,
 }: {
   photo: string
   originalPhoto: string
   corners: Point[]
+  lensStrength: number
   onRecalibrate: () => void
 }) {
   const [balls, setBalls] = useState<Ball[]>([])
@@ -58,7 +60,7 @@ export function BallEditor({
     const ball = selected
     setOcrState({ id: ball.id, status: 'running' })
     try {
-      const numbers = await recognizeNumber(originalPhoto, corners, ball, radius)
+      const numbers = await recognizeNumber(originalPhoto, corners, ball, radius, lensStrength)
       setBalls((current) =>
         current.map((item) => (item.id === ball.id ? { ...item, ocrSuggestions: numbers } : item)),
       )
@@ -85,7 +87,7 @@ export function BallEditor({
     setModelError(undefined)
     setDetectionError(false)
     try {
-      applyDetections(await detectModelBalls(model, originalPhoto, corners))
+      applyDetections(await detectModelBalls(model, originalPhoto, corners, lensStrength, radius))
     } catch (error) {
       setModelError(error instanceof Error ? error.message : 'モデルの実行に失敗しました。')
     } finally {
@@ -97,7 +99,7 @@ export function BallEditor({
     setDetecting(true)
     setDetectionError(false)
     try {
-      applyDetections(await detectPhotoBalls(photo))
+      applyDetections(await detectPhotoBalls(photo, radius))
     } catch {
       setDetectionError(true)
     } finally {

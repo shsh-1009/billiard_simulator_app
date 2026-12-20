@@ -5,11 +5,13 @@ import { warpImage } from './warpImage'
 export function TableCalibration({
   photo,
   initialCorners,
+  initialLensStrength,
   onComplete,
 }: {
   photo: string
   initialCorners?: Point[]
-  onComplete: (result: string, corners: Point[]) => void
+  initialLensStrength: number
+  onComplete: (result: string, corners: Point[], lensStrength: number) => void
 }) {
   const [corners, setCorners] = useState<Point[]>(initialCorners ?? [
     { x: 0.08, y: 0.1 },
@@ -17,6 +19,7 @@ export function TableCalibration({
     { x: 0.92, y: 0.9 },
     { x: 0.08, y: 0.9 },
   ])
+  const [lensStrength, setLensStrength] = useState(initialLensStrength)
   const [working, setWorking] = useState(false)
   const [detection, setDetection] = useState<'pending' | 'found' | 'manual'>(initialCorners ? 'manual' : 'pending')
 
@@ -88,7 +91,7 @@ export function TableCalibration({
     setWorking(true)
     setCalibrationError(false)
     try {
-      onComplete(await warpImage(photo, corners), corners)
+      onComplete(await warpImage(photo, corners, lensStrength), corners, lensStrength)
     } catch {
       setCalibrationError(true)
     } finally {
@@ -148,6 +151,13 @@ export function TableCalibration({
           長辺と短辺を切り替える
         </button>
       </div>
+      <label className="lens-setting">
+        レンズのゆがみ補正
+        <input type="range" min="-.16" max=".16" step=".02" value={lensStrength}
+          disabled={working} onChange={event => setLensStrength(Number(event.target.value))} />
+        <output>{Math.round(lensStrength * 100)}</output>
+      </label>
+      <p className="editor-note">補正後もクッションの線が曲がって見える場合に調整してください。</p>
       <button
         style={{
           width: '100%',

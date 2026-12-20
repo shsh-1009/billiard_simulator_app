@@ -5,6 +5,7 @@ import type { Point } from './shots'
 
 function App() {
   const [photo, setPhoto] = useState<string | null>(null)
+  const [lensStrength, setLensStrength] = useState(0)
   const [previousCorners, setPreviousCorners] = useState<Point[]>()
   const [calibration, setCalibration] = useState<{ photo: string; corners: Point[] } | null>(null)
 
@@ -12,6 +13,7 @@ function App() {
     if (file) {
       setPhoto(URL.createObjectURL(file))
       setPreviousCorners(undefined)
+      setLensStrength(0)
       setCalibration(null)
     }
   }
@@ -62,7 +64,9 @@ function App() {
           key={photo}
           photo={photo}
           initialCorners={previousCorners}
-          onComplete={(result, corners) => {
+          initialLensStrength={lensStrength}
+          onComplete={(result, corners, strength) => {
+            setLensStrength(strength)
             setPreviousCorners(corners)
             setCalibration({ photo: result, corners })
           }}
@@ -73,6 +77,7 @@ function App() {
           photo={calibration.photo}
           originalPhoto={photo}
           corners={calibration.corners}
+          lensStrength={lensStrength}
           onRecalibrate={() => setCalibration(null)}
         />
       )}
